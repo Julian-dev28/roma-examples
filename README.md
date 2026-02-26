@@ -4,6 +4,8 @@
 
 Runnable examples for [ROMA](https://github.com/sentient-agi/ROMA) — the Recursive Open Meta-Agent framework by [Sentient AGI](https://github.com/sentient-agi).
 
+![ROMA demo](demo.gif)
+
 ROMA decomposes any goal into a DAG of subtasks and solves them through a five-stage pipeline: **Atomizer → Planner → Executor → Aggregator → Verifier**. This repo shows you exactly how to use it, from a single function call to a fully wired manual pipeline.
 
 ---
