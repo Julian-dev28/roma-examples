@@ -44,13 +44,16 @@ LLM_KEYS = [
     "GOOGLE_API_KEY",
     "FIREWORKS_API_KEY",
     "XAI_API_KEY",
+    "HUGGINGFACE_API_KEY",  # enables Demo 5 (HuggingFace + ROMA)
+    "HF_TOKEN",             # alternative HuggingFace env var
 ]
 
-if not any(len(os.getenv(k, "")) >= 20 for k in LLM_KEYS):
+if not any(len(os.getenv(k, "")) >= 10 for k in LLM_KEYS):
     sys.exit(
         "\n[ERROR] No LLM API key found.\n"
         "Set at least one of: " + ", ".join(LLM_KEYS) + "\n"
         "Copy .env.example → .env and fill in your key.\n"
+        "HuggingFace-only users: set HUGGINGFACE_API_KEY and run Demo 5.\n"
     )
 
 # ---------------------------------------------------------------------------
@@ -119,43 +122,52 @@ def _pick_real_model(candidates: dict[str, str]) -> str:
     )
 
 
-FAST_MODEL = _pick_real_model({
-    "openrouter/google/gemini-2.5-flash":             "OPENROUTER_API_KEY",
-    "openai/gpt-4o-mini":                             "OPENAI_API_KEY",
-    "anthropic/claude-haiku-4-5-20251001":            "ANTHROPIC_API_KEY",
-    "xai/grok-3-mini-latest":                         "XAI_API_KEY",
-    "google/gemini-2.0-flash":                        "GOOGLE_API_KEY",
-    "fireworks_ai/accounts/fireworks/models/kimi-k2": "FIREWORKS_API_KEY",
-})
-REASON_MODEL = _pick_real_model({
-    "openrouter/openai/gpt-4o-mini":                  "OPENROUTER_API_KEY",
-    "openai/gpt-4o-mini":                             "OPENAI_API_KEY",
-    "anthropic/claude-sonnet-4-5":                    "ANTHROPIC_API_KEY",
-    "xai/grok-3-latest":                              "XAI_API_KEY",
-    "google/gemini-2.0-flash":                        "GOOGLE_API_KEY",
-    "fireworks_ai/accounts/fireworks/models/kimi-k2": "FIREWORKS_API_KEY",
-})
-EXEC_MODEL = _pick_real_model({
-    "openrouter/anthropic/claude-sonnet-4-5":         "OPENROUTER_API_KEY",
-    "anthropic/claude-sonnet-4-5":                    "ANTHROPIC_API_KEY",
-    "openai/gpt-4o-mini":                             "OPENAI_API_KEY",
-    "xai/grok-3-latest":                              "XAI_API_KEY",
-    "google/gemini-2.0-flash":                        "GOOGLE_API_KEY",
-    "fireworks_ai/accounts/fireworks/models/kimi-k2": "FIREWORKS_API_KEY",
-})
+try:
+    FAST_MODEL = _pick_real_model({
+        "openrouter/google/gemini-2.5-flash":             "OPENROUTER_API_KEY",
+        "openai/gpt-4o-mini":                             "OPENAI_API_KEY",
+        "anthropic/claude-haiku-4-5-20251001":            "ANTHROPIC_API_KEY",
+        "xai/grok-3-mini-latest":                         "XAI_API_KEY",
+        "google/gemini-2.0-flash":                        "GOOGLE_API_KEY",
+        "fireworks_ai/accounts/fireworks/models/kimi-k2": "FIREWORKS_API_KEY",
+    })
+    REASON_MODEL = _pick_real_model({
+        "openrouter/openai/gpt-4o-mini":                  "OPENROUTER_API_KEY",
+        "openai/gpt-4o-mini":                             "OPENAI_API_KEY",
+        "anthropic/claude-sonnet-4-5":                    "ANTHROPIC_API_KEY",
+        "xai/grok-3-latest":                              "XAI_API_KEY",
+        "google/gemini-2.0-flash":                        "GOOGLE_API_KEY",
+        "fireworks_ai/accounts/fireworks/models/kimi-k2": "FIREWORKS_API_KEY",
+    })
+    EXEC_MODEL = _pick_real_model({
+        "openrouter/anthropic/claude-sonnet-4-5":         "OPENROUTER_API_KEY",
+        "anthropic/claude-sonnet-4-5":                    "ANTHROPIC_API_KEY",
+        "openai/gpt-4o-mini":                             "OPENAI_API_KEY",
+        "xai/grok-3-latest":                              "XAI_API_KEY",
+        "google/gemini-2.0-flash":                        "GOOGLE_API_KEY",
+        "fireworks_ai/accounts/fireworks/models/kimi-k2": "FIREWORKS_API_KEY",
+    })
+    _HAS_MAIN_LLM = True
+except RuntimeError:
+    # No commercial LLM key found — HuggingFace-only mode.
+    # Demos 1-4 will show a skip notice; Demo 5 works with HUGGINGFACE_API_KEY.
+    FAST_MODEL = REASON_MODEL = EXEC_MODEL = None
+    _HAS_MAIN_LLM = False
 
 
 def make_config(
-    fast: str = FAST_MODEL,
-    reason: str = REASON_MODEL,
-    executor: str = EXEC_MODEL,
+    fast: str | None = None,
+    reason: str | None = None,
+    executor: str | None = None,
     max_depth: int = 3,
 ) -> ROMAConfig:
-    """
-    Build a ROMAConfig that assigns specific models to each pipeline stage.
+    """Build a ROMAConfig that assigns specific models to each pipeline stage.
     Runtime timeout is set to 600 s so it doesn't conflict with the default
     LLM timeout (also 600 s).
     """
+    fast = fast or FAST_MODEL
+    reason = reason or REASON_MODEL
+    executor = executor or EXEC_MODEL
     agents = AgentsConfig(
         atomizer=AgentConfig(
             llm=LLMConfig(model=fast,   temperature=0.1, max_tokens=1_000),
@@ -180,6 +192,23 @@ def make_config(
 
 
 # ---------------------------------------------------------------------------
+# Guard helper for demos that require a commercial LLM key
+# ---------------------------------------------------------------------------
+
+def _require_main_llm(demo_name: str) -> bool:
+    """Print a skip notice and return False if no commercial LLM key is set."""
+    if not _HAS_MAIN_LLM:
+        print(wrap(
+            f"[SKIP] Demo '{demo_name}' requires a commercial LLM key "
+            "(OpenRouter, OpenAI, Anthropic, Google, Fireworks, or xAI). "
+            "Set one in your .env file and restart. "
+            "You can still run Demo 5 with only HUGGINGFACE_API_KEY."
+        ))
+        return False
+    return True
+
+
+# ---------------------------------------------------------------------------
 # Demo 1 — High-level one-shot solve
 # ---------------------------------------------------------------------------
 
@@ -189,6 +218,8 @@ def demo_one_shot() -> None:
     ROMA internally runs Atomizer → Planner → Executor → Aggregator → Verifier
     and returns a completed TaskNode.
     """
+    if not _require_main_llm("one_shot"):
+        return
     banner("Demo 1 · One-Shot Solve")
     print(wrap(
         "Uses the top-level solve() helper. ROMA orchestrates everything "
@@ -224,6 +255,8 @@ def demo_pipeline() -> None:
     Walks through each ROMA module individually so you can inspect and
     customise every step.
     """
+    if not _require_main_llm("pipeline"):
+        return
     banner("Demo 2 · Manual Pipeline")
     print(wrap(
         "Instantiates each module separately with a specific model. This gives "
@@ -330,6 +363,8 @@ async def _async_demo_inner() -> None:
     async_event_solve() uses an event-loop controller that runs independent
     subtasks concurrently.  We poll the DAG while waiting to stream progress.
     """
+    if not _require_main_llm("async_demo"):
+        return
     banner("Demo 3 · Async Event-Driven Solve")
     print(wrap(
         "async_event_solve() uses an internal event-loop scheduler that runs "
@@ -376,6 +411,8 @@ def demo_async() -> None:
 
 def demo_custom(task: str) -> None:
     """Run any task you provide via --task, using RecursiveSolver directly."""
+    if not _require_main_llm("custom"):
+        return
     banner("Demo 4 · Custom Task")
     section("Task")
     print(wrap(task))
@@ -411,13 +448,201 @@ def demo_custom(task: str) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Demo 5 — HuggingFace + ROMA
+# ---------------------------------------------------------------------------
+
+# HuggingFace model + endpoint constants.
+# HF now exposes an OpenAI-compatible endpoint; we route LiteLLM through it
+# using the "openai/" prefix while temporarily pointing OPENAI_API_BASE at HF.
+# Swap HF_MODEL for any chat model available at huggingface.co/models.
+HF_MODEL    = "Qwen/Qwen2.5-7B-Instruct"
+HF_ENDPOINT = "https://router.huggingface.co/v1"
+
+
+def _hf_is_available() -> bool:
+    """True if a HuggingFace token is present in the environment."""
+    val = os.getenv("HUGGINGFACE_API_KEY", "") or os.getenv("HF_TOKEN", "")
+    return len(val) >= 10
+
+
+def demo_huggingface() -> None:
+    """
+    Two integration patterns for HuggingFace + ROMA:
+
+      Part A — HF model as ROMA's LLM backend.
+        Configures every ROMA stage (Atomizer, Planner, Executor, Aggregator,
+        Verifier) to call an open-source HuggingFace model via LiteLLM's
+        huggingface/ provider, so no commercial API key is required.
+
+      Part B — Direct HF Inference → ROMA context enrichment.
+        Uses huggingface_hub.InferenceClient to call a specialised model for
+        an initial extraction step, then wraps its output into a ROMA solve()
+        call so the recursive pipeline can reason over the results.
+    """
+    banner("Demo 5 · HuggingFace + ROMA")
+    print(wrap(
+        "Combines open-source HuggingFace models with ROMA's recursive "
+        "multi-agent orchestration. Part A powers the full ROMA pipeline with "
+        "an HF model; Part B calls HF directly for structured extraction, "
+        "then hands the output to ROMA for deeper analysis."
+    ))
+
+    if not _hf_is_available():
+        print(wrap(
+            "\n[SKIP] No HuggingFace API key found. "
+            "Set HUGGINGFACE_API_KEY (or HF_TOKEN) in your .env file. "
+            "Get a free token at https://huggingface.co/settings/tokens"
+        ))
+        return
+
+    hf_token = os.getenv("HUGGINGFACE_API_KEY") or os.getenv("HF_TOKEN")
+    # Ensure both env vars are set so huggingface_hub and LiteLLM find the key.
+    os.environ.setdefault("HUGGINGFACE_API_KEY", hf_token)
+    os.environ.setdefault("HF_TOKEN", hf_token)
+
+    # LiteLLM model string: "openai/<model>" + OPENAI_API_BASE → HF endpoint.
+    litellm_hf_model = f"openai/{HF_MODEL}"
+
+    # ── Part A: HF model as ROMA's LLM backend ─────────────────────────────
+    section("Part A · HF Model as ROMA Backend")
+    print(wrap(
+        f"Configuring all ROMA agents to use {HF_MODEL} via HuggingFace's "
+        "OpenAI-compatible Inference API. The full Atomizer → Planner → "
+        "Executor → Aggregator → Verifier pipeline runs powered entirely "
+        "by an open-source model — no commercial API key required."
+    ))
+
+    task_a = (
+        "Summarise the transformer architecture in 3 key points, "
+        "then suggest one real-world application for each point."
+    )
+    section("Task A")
+    print(wrap(task_a))
+    print(f"\n  model    : {HF_MODEL}")
+    print(f"  endpoint : {HF_ENDPOINT}")
+
+    # Temporarily route LiteLLM's openai/ provider to HF's endpoint.
+    # We save/restore so we don't clobber an existing OPENAI_API_KEY.
+    _saved_base = os.environ.pop("OPENAI_API_BASE", None)
+    _saved_key  = os.environ.pop("OPENAI_API_KEY",  None)
+    os.environ["OPENAI_API_BASE"] = HF_ENDPOINT
+    os.environ["OPENAI_API_KEY"]  = hf_token
+
+    try:
+        hf_config = make_config(
+            fast=litellm_hf_model,
+            reason=litellm_hf_model,
+            executor=litellm_hf_model,
+            max_depth=2,
+        )
+        print("\n  Solving with HuggingFace model…", flush=True)
+        node_a = solve(task_a, config=hf_config)
+        show_result(f"Status: {node_a.status}", node_a.result or "(no result)")
+    except Exception as exc:
+        print(wrap(
+            f"\n  [Note] HF Inference API error: {exc}\n"
+            f"  Try changing HF_MODEL (line ~457) to another instruction-"
+            "tuned model available at huggingface.co/models."
+        ))
+    finally:
+        # Restore original env vars regardless of success/failure.
+        if _saved_base is not None:
+            os.environ["OPENAI_API_BASE"] = _saved_base
+        else:
+            os.environ.pop("OPENAI_API_BASE", None)
+        if _saved_key is not None:
+            os.environ["OPENAI_API_KEY"] = _saved_key
+        else:
+            os.environ.pop("OPENAI_API_KEY", None)
+
+    # ── Part B: Direct HF Inference → ROMA context enrichment ──────────────
+    section("Part B · HF Inference → ROMA Context Enrichment")
+    print(wrap(
+        "Calls huggingface_hub.InferenceClient directly (provider='hf-inference') "
+        "to extract structured facts, then feeds those facts into ROMA's "
+        "solve() so the recursive pipeline can produce a deeper analysis."
+    ))
+
+    try:
+        from huggingface_hub import InferenceClient
+
+        # No provider specified → HF router auto-selects the best available
+        # provider (Together, Novita, Nebius, etc.) for the model.
+        client = InferenceClient(token=hf_token)
+
+        hf_prompt = (
+            "List exactly 3 major breakthroughs in large language model "
+            "research since 2020, one per line, each in one sentence."
+        )
+        print(f"\n  HF prompt : {hf_prompt}")
+        print(f"  model     : {HF_MODEL}")
+        print("  Querying HF Inference API…", flush=True)
+
+        completion = client.chat.completions.create(
+            model=HF_MODEL,
+            messages=[{"role": "user", "content": hf_prompt}],
+            max_tokens=250,
+            temperature=0.4,
+        )
+        hf_facts = completion.choices[0].message.content.strip()
+        show_result("HF Raw Output", hf_facts)
+
+        # Pass the extracted facts to ROMA for deeper reasoning.
+        enriched_task = (
+            f"Given these recent LLM breakthroughs:\n{hf_facts}\n\n"
+            "For each breakthrough, explain its practical impact on real-world "
+            "AI applications in one concise paragraph."
+        )
+        print(wrap("\n  Passing HF output to ROMA for deeper analysis…"))
+
+        # Use commercial model if available, otherwise fall back to HF endpoint.
+        if _HAS_MAIN_LLM:
+            analysis_config = make_config(max_depth=2)
+        else:
+            _saved_base = os.environ.pop("OPENAI_API_BASE", None)
+            _saved_key  = os.environ.pop("OPENAI_API_KEY",  None)
+            os.environ["OPENAI_API_BASE"] = HF_ENDPOINT
+            os.environ["OPENAI_API_KEY"]  = hf_token
+            analysis_config = make_config(
+                fast=litellm_hf_model, reason=litellm_hf_model,
+                executor=litellm_hf_model, max_depth=2,
+            )
+
+        try:
+            node_b = solve(enriched_task, config=analysis_config)
+            show_result(
+                f"ROMA Analysis  (status: {node_b.status})",
+                node_b.result or "(no result)",
+            )
+        finally:
+            if not _HAS_MAIN_LLM:
+                if _saved_base is not None:
+                    os.environ["OPENAI_API_BASE"] = _saved_base
+                else:
+                    os.environ.pop("OPENAI_API_BASE", None)
+                if _saved_key is not None:
+                    os.environ["OPENAI_API_KEY"] = _saved_key
+                else:
+                    os.environ.pop("OPENAI_API_KEY", None)
+
+    except ImportError:
+        print(wrap(
+            "  [SKIP] huggingface_hub is not installed. "
+            "Run: pip install huggingface_hub"
+        ))
+    except Exception as exc:
+        print(wrap(f"  [Error] {exc}"))
+
+
+# ---------------------------------------------------------------------------
 # Interactive menu
 # ---------------------------------------------------------------------------
 
 DEMOS: dict[str, tuple[str, str, object]] = {
-    "1": ("one_shot",   "High-level one-shot solve()",              demo_one_shot),
-    "2": ("pipeline",   "Manual 5-stage pipeline (step-by-step)",   demo_pipeline),
-    "3": ("async_demo", "Async event-driven solving",               demo_async),
+    "1": ("one_shot",      "High-level one-shot solve()",              demo_one_shot),
+    "2": ("pipeline",      "Manual 5-stage pipeline (step-by-step)",   demo_pipeline),
+    "3": ("async_demo",    "Async event-driven solving",               demo_async),
+    "5": ("huggingface",   "HuggingFace + ROMA  [requires HF token]",  demo_huggingface),
 }
 
 def interactive_menu() -> None:
@@ -433,14 +658,20 @@ def interactive_menu() -> None:
         print(f"    [{key}] {desc}")
     print("    [q] Quit")
     print()
-    print(f"  Using models:")
-    print(f"    fast     : {FAST_MODEL}")
-    print(f"    reasoning: {REASON_MODEL}")
-    print(f"    executor : {EXEC_MODEL}")
+    if _HAS_MAIN_LLM:
+        print("  Commercial LLM models:")
+        print(f"    fast     : {FAST_MODEL}")
+        print(f"    reasoning: {REASON_MODEL}")
+        print(f"    executor : {EXEC_MODEL}")
+    else:
+        print("  [!] No commercial LLM key — demos 1-3 are unavailable.")
+        print("      Set an OpenRouter/OpenAI/Anthropic/etc. key to enable them.")
+    hf_status = "configured" if _hf_is_available() else "not set  (add to .env)"
+    print(f"  HuggingFace  : {hf_status}")
     print()
 
     while True:
-        choice = input("  Choose a demo [1-3 / q]: ").strip().lower()
+        choice = input("  Choose a demo [1/2/3/5 / q]: ").strip().lower()
         if choice == "q":
             print("  Bye!\n")
             sys.exit(0)
@@ -453,7 +684,7 @@ def interactive_menu() -> None:
                 print("  Bye!\n")
                 sys.exit(0)
         else:
-            print("  Invalid choice. Enter 1, 2, 3, or q.")
+            print("  Invalid choice. Enter 1, 2, 3, 5, or q.")
 
 
 # ---------------------------------------------------------------------------
@@ -468,7 +699,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--demo",
-        choices=["one_shot", "pipeline", "async_demo", "custom"],
+        choices=["one_shot", "pipeline", "async_demo", "custom", "huggingface"],
         help="Run a specific demo directly.",
     )
     parser.add_argument(
@@ -491,6 +722,8 @@ def main() -> None:
         if not args.task:
             parser.error("--demo custom requires --task <your task>")
         demo_custom(args.task)
+    elif args.demo == "huggingface":
+        demo_huggingface()
 
 
 if __name__ == "__main__":
