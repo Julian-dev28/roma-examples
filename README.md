@@ -1,5 +1,7 @@
 # roma-examples
 
+![agentic-ai](https://img.shields.io/badge/agentic--ai-blue) ![multi-agent](https://img.shields.io/badge/multi--agent-blue) ![llm](https://img.shields.io/badge/llm-blue) ![dspy](https://img.shields.io/badge/dspy-blue) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![roma](https://img.shields.io/badge/roma-0.1.0-blue) ![openrouter](https://img.shields.io/badge/openrouter-supported-green) ![grok](https://img.shields.io/badge/grok-supported-green)
+
 Runnable examples for [ROMA](https://github.com/sentient-agi/ROMA) — the Recursive Open Meta-Agent framework by [Sentient AGI](https://github.com/sentient-agi).
 
 ROMA decomposes any goal into a DAG of subtasks and solves them through a five-stage pipeline: **Atomizer → Planner → Executor → Aggregator → Verifier**. This repo shows you exactly how to use it, from a single function call to a fully wired manual pipeline.
